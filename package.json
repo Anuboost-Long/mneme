@@ -75,6 +75,10 @@
       "microphone": "Mneme records lectures and notes you choose to capture.",
       "systemAudio": "Mneme records the sound your computer plays, like an online lecture, when you choose to.",
       "speechRecognition": "Mneme turns your recordings into text on this Mac."
+    },
+    "app": {
+      "name": "mneme",
+      "identifier": "dev.chain.mneme"
     }
   }
 }
