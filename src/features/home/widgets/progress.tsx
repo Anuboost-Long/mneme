@@ -2,9 +2,12 @@ import { CompletionStatus, completionStatusLabels } from "@/features/courses/lib
 import { countPages, countPagesBy, getModuleProgress } from "@/features/home/lib/dashboard/actions";
 import { useWidgetData } from "@/features/home/lib/useWidgetData";
 import { getStreak, getStudyDays } from "@/shared/lib/study-day/actions";
+import type { StudyDay } from "@/shared/lib/study-day/types";
 import CourseIcon from "@/shared/ui/CourseIcon";
+import Dialog from "@/shared/ui/Dialog";
 import { Caption } from "@/shared/ui/Typography";
 import clsx from "clsx";
+import { useRef, useState, type RefObject } from "react";
 
 import { ProgressLine, RowLink, Rows, rowsFor, Stat, WidgetNote } from "./parts";
 import { pageFilter } from "./study";
@@ -54,40 +57,170 @@ const shortDate = (day: string) =>
 
 const metricLabels = { opened: "Pages opened", completed: "Pages finished" } as const;
 
-export function ActivityWidget({ widget }: Readonly<WidgetProps>) {
-  const days = Number(widget.config.days) || 14;
-  const metric = widget.config.metric === "completed" ? "completed" : "opened";
-  const history = useWidgetData(() => getStudyDays(days), String(days));
-  if (!history) return null;
+type ActivityMetric = keyof typeof metricLabels;
+
+function activitySummary(history: StudyDay[], metric: ActivityMetric): [string, string][] {
+  const total = history.reduce((sum, day) => sum + day[metric], 0);
+  const best = history.reduce((top, day) => (day[metric] > top[metric] ? day : top), history[0]);
+  const active = history.filter((day) => day[metric] > 0).length;
+  return [
+    ["Total", total.toLocaleString()],
+    ["Daily average", (total / Math.max(1, history.length)).toLocaleString(undefined, { maximumFractionDigits: 1 })],
+    ["Best day", best?.[metric] ? `${best[metric]} · ${shortDate(best.day)}` : "—"],
+    ["Active days", `${active} of ${history.length}`]
+  ];
+}
+
+function ActivityChart({
+  history,
+  metric,
+  onOpen,
+  origin,
+  expanded = false
+}: Readonly<{
+  history: StudyDay[];
+  metric: ActivityMetric;
+  onOpen?: () => void;
+  origin?: RefObject<HTMLButtonElement | null>;
+  expanded?: boolean;
+}>) {
+  const [selected, setSelected] = useState<StudyDay | null>(null);
   const counts = history.map((day) => day[metric]);
   const max = Math.max(1, ...counts);
   const total = counts.reduce((sum, count) => sum + count, 0);
+  const selectedCount = selected?.[metric];
+  const statistic = selected
+    ? `${shortDate(selected.day)} · ${plural(selectedCount ?? 0, "page")} ${metric}`
+    : `${total.toLocaleString()} ${metricLabels[metric].toLowerCase()}`;
+  const barTone = (day: StudyDay) => {
+    if (selected?.day === day.day) return "bg-accent";
+    return day[metric] > 0 ? "bg-ink/60" : "bg-ink/10";
+  };
+  const labelEvery = Math.ceil(history.length / 7);
+  const bars = (
+    <span
+      aria-label={`${metricLabels[metric]} per day`}
+      className={clsx(
+        "relative flex items-end",
+        expanded ? "h-56 gap-1.5 pr-8" : "mt-2 min-h-0 flex-1 gap-0.5"
+      )}
+      onMouseLeave={() => setSelected(null)}
+    >
+      {expanded &&
+        [max, Math.round(max / 2)].map((line) => (
+          <span
+            key={line}
+            aria-hidden="true"
+            style={{ bottom: `${(line / max) * 100}%` }}
+            className={clsx("pointer-events-none absolute inset-x-0 border-t border-dashed border-ink/10")}
+          >
+            <Caption as="span" tone="muted" className={clsx("absolute right-0 bottom-1 tabular-nums")}>
+              {line}
+            </Caption>
+          </span>
+        ))}
+      {history.map((day) => (
+        <span
+          key={day.day}
+          onMouseEnter={() => setSelected(day)}
+          style={{ height: `${Math.max(4, (day[metric] / max) * 100)}%` }}
+          className={clsx(
+            "relative min-w-0 flex-1 transition-colors duration-150",
+            expanded ? "rounded-t-md rounded-b-sm" : "rounded-sm",
+            barTone(day)
+          )}
+        >
+          {expanded && selected?.day === day.day && (
+            <span
+              aria-hidden="true"
+              className={clsx(
+                "absolute inset-x-0 bottom-full mb-1.5 text-center text-sm font-semibold tabular-nums"
+              )}
+            >
+              {day[metric]}
+            </span>
+          )}
+        </span>
+      ))}
+    </span>
+  );
+  const chart = expanded ? (
+    <span className={clsx("mt-8 flex flex-col")}>
+      {bars}
+      <span aria-hidden="true" className={clsx("mt-2 flex gap-1.5 border-t border-ink/15 pt-2 pr-8")}>
+        {history.map((day, index) => (
+          <Caption
+            key={day.day}
+            as="span"
+            tone={selected ? "text" : "muted"}
+            className={clsx("min-w-0 flex-1 text-center whitespace-nowrap")}
+          >
+            {(selected ? selected.day === day.day : index % labelEvery === 0) && shortDate(day.day)}
+          </Caption>
+        ))}
+      </span>
+      <dl
+        className={clsx(
+          "mt-8 grid grid-cols-2 gap-y-4 border-t border-ink/10 pt-5 sm:grid-cols-4 sm:divide-x sm:divide-ink/10"
+        )}
+      >
+        {activitySummary(history, metric).map(([label, value]) => (
+          <div key={label} className={clsx("flex flex-col gap-0.5 sm:px-5 sm:first:pl-0")}>
+            <dt className={clsx("text-xs leading-5 text-muted")}>{label}</dt>
+            <dd className={clsx("text-lg font-semibold tabular-nums")}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </span>
+  ) : (
+    bars
+  );
   return (
-    <figure className={clsx("flex h-full flex-col px-3 pb-3")}>
-      <figcaption className={clsx("flex items-baseline gap-2")}>
-        <span className={clsx("text-2xl font-semibold tabular-nums")}>{total}</span>
+    <figure className={clsx("flex h-full flex-col", expanded ? "min-h-80" : "px-3 pb-3")}>
+      <figcaption aria-live="polite" className={clsx("flex items-baseline gap-2")}>
+        <span className={clsx("text-2xl font-semibold tabular-nums")}>
+          {selected ? selectedCount : total}
+        </span>
         <Caption as="span" tone="muted">
-          {metricLabels[metric].toLowerCase()}, last {days} days
+          {selected
+            ? `${shortDate(selected.day)} · ${metricLabels[metric].toLowerCase()}`
+            : `${metricLabels[metric].toLowerCase()}, last ${history.length} days`}
         </Caption>
       </figcaption>
-      <div
-        role="img"
-        aria-label={`${metricLabels[metric]} per day, last ${days} days`}
-        className={clsx("mt-2 flex min-h-0 flex-1 items-end gap-0.5")}
-      >
-        {history.map((day) => (
-          <span
-            key={day.day}
-            title={shortDate(day.day) + ": " + day[metric]}
-            style={{ height: `${Math.max(4, (day[metric] / max) * 100)}%` }}
-            className={clsx(
-              "min-w-0 flex-1 rounded-sm",
-              day[metric] > 0 ? "bg-ink/60" : "bg-ink/10"
-            )}
-          />
-        ))}
-      </div>
+      {onOpen ? (
+        <button
+          ref={origin}
+          type="button"
+          onClick={onOpen}
+          aria-label={`Open full activity chart. ${statistic}`}
+          className={clsx(
+            "flex min-h-0 flex-1 cursor-pointer flex-col text-left",
+            "focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          )}
+        >
+          {chart}
+        </button>
+      ) : (
+        chart
+      )}
     </figure>
+  );
+}
+
+export function ActivityWidget({ widget }: Readonly<WidgetProps>) {
+  const days = Number(widget.config.days) || 14;
+  const metric: ActivityMetric = widget.config.metric === "completed" ? "completed" : "opened";
+  const history = useWidgetData(() => getStudyDays(days), String(days));
+  const [open, setOpen] = useState(false);
+  const origin = useRef<HTMLButtonElement>(null);
+  if (!history) return null;
+  return (
+    <>
+      <ActivityChart history={history} metric={metric} onOpen={() => setOpen(true)} origin={origin} />
+      <Dialog open={open} title="Activity" wide origin={origin} onClose={() => setOpen(false)}>
+        {() => <ActivityChart history={history} metric={metric} expanded />}
+      </Dialog>
+    </>
   );
 }
 

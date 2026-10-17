@@ -346,6 +346,21 @@ needs it.
 
 ## The catalog (21 widgets)
 
+### Activity chart interaction
+
+The Activity widget keeps its daily data readable at a glance and lets a
+student inspect it without leaving Home:
+
+- Hovering a bar turns it the accent color and shows that day and its opened
+  or finished-page count in the widget.
+- Clicking the chart, or pressing Enter/Space while it has focus, opens the
+  full Activity chart in a dialog. The dialog uses the same configured metric
+  and period, with a larger chart: dashed guide lines at the top and half
+  values, dates under the bars, the hovered day's count above its bar, and a
+  summary row (total, daily average, best day, active days).
+- The chart remains unavailable while Home is in edit mode, alongside the
+  other widget content.
+
 | Category | Widget                                                                                                                                                                         | Sizes   | Settings                      |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ----------------------------- |
 | Study    | Continue — last opened page                                                                                                                                                    | S M     | —                             |
