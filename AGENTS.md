@@ -25,13 +25,21 @@ This is the scaffold produced by `chain init`:
   chain-sdk's templates plus this app's `package.json`, every time. A
   deleted, stale or broken `.chain/native` comes back on the next run;
   edits there are overwritten. Native settings live in `package.json`
-  `"chain"` (`window`, `permissions`, `readOnlyFolders`, `updates`, ...),
+  `"chain"` (`window`, `permissions`, `readOnlyFolders`, `updates`,
+  `capabilities`, ...),
   and the app's identity in `"chain.app"`: `name` and `identifier` —
   **never change `identifier`**, it decides where users' data is. The
   version is `package.json`'s own. Only `.chain/native/Cargo.lock` is
   committed (it pins crate versions); git ignores the rest. `chain
   dev`/`chain build` point Tauri at it via `TAURI_APP_PATH`, so running
   `tauri dev`/`tauri build` directly won't find it.
+- `chain build` puts only what ships in `release/<os>-<arch>/` (e.g.
+  `release/macos-arm64/`): the app and its installers (`.app` + `.dmg` on
+  macOS), that folder replaced on every build. `--target macos-all`
+  fills `macos-universal`, `macos-arm64` and `macos-x64` in one go. The
+  update feed, with `chain.updates` set, goes to `release-updates/`. Its
+  build cache is `.cached/`; `"chain": { "cache": false }` in
+  `package.json` deletes that after each build. Both are git-ignored.
 - Tailwind CSS v4, wired through `@tailwindcss/vite` in `vite.config.ts`.
   `src/App.css` defines the `chain-navy`/`chain-lime`/`chain-cream` theme
   tokens (matched to `asset/app-icon.svg`) via a Tailwind `@theme` block —
